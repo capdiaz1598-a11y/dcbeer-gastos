@@ -106,7 +106,7 @@ function permissionError(err) {
 }
 
 /* ---------- pintar ---------- */
-function renderAll() { renderHeader(); renderKpis(); renderList(); renderSummary(); renderVentas(); renderResultados(); }
+function renderAll() { renderHeader(); renderKpis(); renderList(); renderSummary(); renderVentas(); renderResultados(); renderIA(); }
 
 function renderHeader() { $('monthLabel').textContent = monthName(month); $('nextM').disabled = month >= todayStr().slice(0, 7); }
 
@@ -449,6 +449,72 @@ $('resShare').onclick = async () => {
   try { await navigator.clipboard.writeText(txt); toast('Copiado. Pégalo en WhatsApp.'); } catch (e) { toast('No se pudo copiar'); }
 };
 $('resPdf').onclick = () => { toast('En el menú de imprimir elige “Guardar como PDF”', 3500); setTimeout(() => window.print(), 600); };
+
+/* ---------- informe para pedir recomendaciones a Claude ---------- */
+// No usa la API: arma un texto que se copia y se pega en la app de Claude (incluido en el plan Pro).
+function productosMes(m) {
+  const t = {};
+  vInMonth(m).forEach(d => Object.values(d.productos || {}).forEach(p => {
+    const x = t[p.n] || (t[p.n] = { n: p.n, c: 0, v: 0, g: 0, sinG: false });
+    x.c += +p.c || 0; x.v += +p.v || 0;
+    if (p.g === undefined) x.sinG = true; else x.g += +p.g;
+  }));
+  return Object.values(t).sort((a, b) => b.v - a.v);
+}
+function catalogoActual() {
+  const d = vList().filter(v => v.catalogo).sort((a, b) => a.fecha.localeCompare(b.fecha)).pop();
+  return d ? Object.values(d.catalogo) : [];
+}
+function informeIA(m) {
+  const c = calcMes(m), prev = shiftMonth(m, -1), p = calcMes(prev);
+  const prods = productosMes(m), antes = productosMes(prev), cat = catalogoActual();
+  const L = ['Eres asesor de DC BEER, un bar de cerveza artesanal en Ipiales (Nariño, Colombia).',
+    'Con este informe dime en español sencillo: 1) qué se está vendiendo bien y qué no, 2) máximo 5 acciones concretas para las próximas 2 semanas, cada una con cómo medir si funcionó, 3) qué revisar en gastos. Usa solo estos datos y avisa si algo no alcanza para concluir.',
+    '', `INFORME · ${monthName(m)}`];
+  if (m === todayStr().slice(0, 7)) L.push(`(Mes en curso, datos hasta ${todayStr()})`);
+  const resumen = (x, nom) => {
+    L.push('', `RESUMEN ${nom}: ${x.dias} días con ventas`, `Ventas sin recargo: ${cop(x.base)} · Recargo tarjeta: ${cop(x.rec)}`,
+      `Ganancia bruta: ${cop(x.gan)} · Gastos del bar: ${cop(x.opex)} · Ganancia neta: ${cop(x.neta)}`,
+      `Compras de barriles (inventario, no restadas de la neta): ${cop(x.compras)}`);
+    if (!x.nGastos) L.push('Ojo: no hay gastos registrados en este mes.');
+  };
+  resumen(c, monthName(m));
+  if (p.dias) resumen(p, `${monthName(prev)} (mes anterior)`);
+  L.push('', 'GASTOS DEL BAR POR CATEGORÍA');
+  Object.entries(c.byCat).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => L.push(`- ${k}: ${cop(v)}`));
+  L.push('', 'VENTAS POR PRODUCTO (cantidad · valor antes de recargo · ganancia estimada con costos actuales · cantidad mes anterior)');
+  if (!prods.length) L.push('Sin detalle por producto.');
+  prods.forEach(x => { const a = antes.find(y => y.n === x.n); L.push(`- ${x.n}: ${x.c} · ${cop(x.v)} · ${x.sinG ? 'sin dato' : cop(x.g)} · ${antes.length ? (a ? a.c : 0) : 'sin dato'}`); });
+  if (prods.length && cat.length) {
+    // un barril cuenta como vendido si algún producto empieza por su nombre o lo menciona (radler)
+    const vendido = i => prods.some(x => i.t === 'barril' ? (x.n.startsWith(i.n + ' ') || x.n === i.n || x.n.includes(`(${i.n})`)) : (x.n === i.n || x.n.includes(`(${i.n})`)));
+    const sin = cat.filter(i => !vendido(i));
+    L.push('', 'EN EL CATÁLOGO ACTUAL Y SIN VENTAS DIRECTAS ESTE MES (las catas no se desglosan por estilo)');
+    L.push(...(sin.length ? sin.map(i => `- ${i.n} (${i.t}, existencia actual: ${i.s}${i.t === 'barril' ? ' L' : ' und'})`) : ['- Ninguno']));
+    L.push('', 'INVENTARIO ACTUAL');
+    cat.forEach(i => L.push(`- ${i.n}: ${i.s}${i.t === 'barril' ? ' L' : ' und'}`));
+  }
+  const sem = {};
+  vInMonth(m).forEach(v => { const [y, mo, d] = v.fecha.split('-').map(Number); const k = new Date(y, mo - 1, d).getDay(); const s = sem[k] || (sem[k] = { n: 0, t: 0 }); s.n++; s.t += +v.total || 0; });
+  L.push('', 'VENTA PROMEDIO POR DÍA DE LA SEMANA (incluye recargo)');
+  [1, 2, 3, 4, 5, 6, 0].filter(k => sem[k]).forEach(k => L.push(`- ${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][k]}: ${cop(sem[k].t / sem[k].n)} (${sem[k].n} días)`));
+  return L.join('\n');
+}
+function renderIA() {
+  if (!$('iaBtn')) return;
+  const hayVentas = vInMonth(month).length > 0, hayProd = productosMes(month).length > 0;
+  $('iaBtn').disabled = !hayVentas;
+  $('iaEstado').textContent = !hayVentas ? `No hay ventas en ${monthName(month)}.`
+    : hayProd ? '✅ El informe incluye el detalle por producto.'
+    : '⚠ Aún no llega el detalle por producto. Abre el POS con internet y en Config → “Conectar con Gastos” toca sincronizar.';
+  $('iaDet').hidden = true;
+}
+$('iaBtn').onclick = async () => {
+  const txt = informeIA(month);
+  $('iaTxt').value = txt; $('iaDet').hidden = false;
+  try { await navigator.clipboard.writeText(txt); toast('Informe copiado. Ahora abre Claude y pégalo.', 4000); }
+  catch (e) { $('iaDet').open = true; $('iaTxt').select(); toast('No se pudo copiar solo. Copia el texto del cuadro.', 5000); }
+};
 
 /* ---------- exportar ---------- */
 function download(name, text, type) {

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Lato:wght@400;700&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -76,6 +76,14 @@
         </div>
       </section>
       <section id="tab-ventas" class="panel">
+        <div class="card" id="iaCard">
+          <h3>Recomendaciones de Claude</h3>
+          <p class="muted">Arma el informe del mes que estás viendo y lo copia. Luego abres Claude, lo pegas y lo envías.</p>
+          <p id="iaEstado" class="muted"></p>
+          <button class="btn primary" id="iaBtn" type="button">✨ 1. Copiar informe</button>
+          <a class="btn" id="iaAbrir" href="https://claude.ai/new" target="_blank" rel="noopener">2. Abrir Claude ↗</a>
+          <details id="iaDet" hidden><summary>Ver el informe</summary><textarea id="iaTxt" rows="12" readonly></textarea></details>
+        </div>
         <div class="card" id="vsNetaCard">
           <h3>Tu ganancia neta del mes</h3>
           <div id="vsNeto"></div>
@@ -203,6 +211,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>
