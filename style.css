@@ -237,7 +237,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 }
 
 /* recomendaciones de Claude */
-#iaCard .btn{display:inline-block;text-decoration:none;margin:4px 8px 4px 0}
+#iaCard .btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;vertical-align:top;text-decoration:none;margin:4px 8px 4px 0}
 #iaDet{margin-top:10px}
 #iaDet summary{cursor:pointer}
 #iaTxt{width:100%;box-sizing:border-box;margin-top:8px;padding:10px;font:12px/1.4 monospace;background:#1A0A05;color:#F2E4A8;border:1px solid rgba(242,228,168,.25);border-radius:8px}
